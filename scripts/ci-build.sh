@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Runs INSIDE an Arch Linux container (started by the GitHub workflow).
+# Builds the tackintosh ISO into ./out
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT="$REPO/out"
+mkdir -p "$OUT"
+export REPORT="$OUT/build-report.txt"
+: > "$REPORT"
+log() { echo "[tackintosh] $*" | tee -a "$REPORT"; }
+
+log "Preparing the build container"
+pacman-key --init
+pacman-key --populate archlinux
+sed -i 's/^CheckSpace/#CheckSpace/' /etc/pacman.conf
+pacman -Syu --noconfirm --needed archiso git sassc glib2 gtk3 libxml2 imagemagick
+pacman -Fy --noconfirm >/dev/null 2>&1 || pacman -Fy
+
+PROFILE="$REPO/build/profile"
+rm -rf "$REPO/build"
+mkdir -p "$REPO/build"
+# Start from Arch's own official live-ISO profile so boot menus always match the archiso version.
+cp -r /usr/share/archiso/configs/releng "$PROFILE"
+sed -i 's/^CheckSpace/#CheckSpace/' "$PROFILE/pacman.conf"
+
+bash "$REPO/scripts/prepare.sh" "$PROFILE"
+
+log "Building the ISO - this is the long part (20-40 minutes)"
+mkarchiso -v -w /tmp/archiso-work -o "$OUT" "$PROFILE"
+
+chmod -R a+rX "$OUT"
+log "Done:"
+ls -lh "$OUT"/*.iso | tee -a "$REPORT"

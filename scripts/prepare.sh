@@ -1,0 +1,383 @@
+#!/usr/bin/env bash
+# Assembles the tackintosh ISO profile on top of Arch's official "releng" profile.
+# Runs inside the Arch Linux build container (see ci-build.sh).
+# Usage: prepare.sh <profile-dir>
+set -euo pipefail
+
+# ------------------------------------------------------------------
+# The one setting you may want to change: "light" or "dark".
+VARIANT="light"
+# ------------------------------------------------------------------
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ASSETS="$REPO/assets"
+REPORT="${REPORT:-$REPO/out/build-report.txt}"
+LOGDIR="$REPO/out/logs"
+H=/home/builder
+
+log()  { echo "[tackintosh] $*" | tee -a "$REPORT"; }
+warn() { echo "[tackintosh] WARNING: $*" | tee -a "$REPORT"; }
+
+# Print "KEY=value" only when value is not empty.
+emit_if() { if [ -n "$2" ]; then echo "$1$2"; fi; return 0; }
+
+# pick <dir> <regex>...  -> prints the first entry of <dir> matching the earliest regex.
+# Set EXCLUDE_RE to hide entries (for example cursor themes among icon themes).
+pick() {
+    local dir="$1"; shift
+    [ -d "$dir" ] || return 0
+    local re hit
+    for re in "$@"; do
+        hit="$(ls -1 "$dir" 2>/dev/null | grep -Eiv "${EXCLUDE_RE:-^\$}" | grep -Ei "$re" | head -n1 || true)"
+        if [ -n "$hit" ]; then
+            printf '%s' "$hit"
+            return 0
+        fi
+    done
+    return 0
+}
+
+# ---------------------------------------------------------------- branding
+step_branding() {
+    log "Branding the profile"
+    sed -i -E \
+        -e 's|^iso_name=.*|iso_name="tackintosh"|' \
+        -e 's|^iso_label=.*|iso_label="TACKINTOSH_$(date +%Y%m)"|' \
+        -e 's|^iso_publisher=.*|iso_publisher="tackintosh"|' \
+        -e 's|^iso_application=.*|iso_application="tackintosh live USB"|' \
+        "$PROFILE/profiledef.sh"
+
+    # Boot menu text (BIOS syslinux, UEFI systemd-boot / grub) and a bigger writable
+    # RAM area for the live session.
+    local f
+    while IFS= read -r f; do
+        sed -i -e 's/Arch Linux install medium/tackintosh live session/g' \
+               -e 's/Arch Linux/tackintosh/g' \
+               -e 's/archisosearchuuid=%ARCHISO_UUID%/& cow_spacesize=1G/' "$f"
+    done < <(find "$PROFILE/syslinux" "$PROFILE/efiboot" "$PROFILE/grub" -type f \
+                  \( -name '*.cfg' -o -name '*.conf' \) 2>/dev/null)
+
+    if [ -f "$PROFILE/syslinux/splash.png" ]; then
+        local IMC IMI dims
+        if command -v magick >/dev/null 2>&1; then IMC=(magick); IMI=(magick identify); else IMC=(convert); IMI=(identify); fi
+        dims="$("${IMI[@]}" -format '%wx%h' "$PROFILE/syslinux/splash.png")"
+        "${IMC[@]}" "$ASSETS/splash.png" -resize "${dims}^" -gravity center -extent "$dims" \
+            "$PROFILE/syslinux/splash.png" || warn "could not replace the boot menu picture"
+    fi
+
+    install -Dm644 "$ASSETS/tackintosh.jpg" "$AIR/usr/share/backgrounds/tackintosh/tackintosh.jpg"
+    install -Dm644 "$ASSETS/tackintosh-logo.svg" "$AIR/usr/share/icons/hicolor/scalable/apps/tackintosh-logo.svg"
+
+    mkdir -p "$AIR/etc"
+    echo "tackintosh" > "$AIR/etc/hostname"
+    cat > "$AIR/etc/os-release" <<'EOF'
+NAME="tackintosh"
+PRETTY_NAME="tackintosh"
+ID=tackintosh
+ID_LIKE=arch
+BUILD_ID=rolling
+ANSI_COLOR="38;2;123;97;255"
+LOGO=tackintosh-logo
+EOF
+    mkdir -p "$AIR/usr/lib"
+    cp "$AIR/etc/os-release" "$AIR/usr/lib/os-release"
+    cat > "$AIR/etc/lsb-release" <<'EOF'
+DISTRIB_ID="tackintosh"
+DISTRIB_RELEASE="rolling"
+DISTRIB_DESCRIPTION="tackintosh"
+EOF
+    echo "en_US.UTF-8 UTF-8" > "$AIR/etc/locale.gen"
+    echo "LANG=en_US.UTF-8" > "$AIR/etc/locale.conf"
+
+    # Inter as the default sans-serif font everywhere (Firefox, GTK apps, ...).
+    mkdir -p "$AIR/etc/fonts/conf.d"
+    cat > "$AIR/etc/fonts/conf.d/60-tackintosh-inter.conf" <<'EOF'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <alias><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>
+  <alias><family>system-ui</family><prefer><family>Inter</family></prefer></alias>
+</fontconfig>
+EOF
+}
+
+# ---------------------------------------------------------------- packages
+step_packages() {
+    log "Choosing packages"
+    local PKGS=(
+        # desktop
+        plasma-desktop sddm sddm-kcm kscreen powerdevil plasma-nm plasma-pa bluedevil bluez bluez-utils
+        kde-gtk-config breeze-gtk xdg-desktop-portal-kde appmenu-gtk-module qt6-wayland qt6-tools
+        # apps
+        dolphin konsole kate ark gwenview spectacle firefox
+        # networking / audio / sudo
+        networkmanager wpa_supplicant pipewire pipewire-pulse wireplumber sudo pciutils usbutils
+        # look
+        kvantum inter-font ttf-jetbrains-mono noto-fonts noto-fonts-emoji imagemagick
+        # graphics (your Radeon HD 8490 uses the open-source radeon driver + firmware)
+        mesa mesa-utils xorg-server xf86-video-ati xf86-input-libinput vulkan-radeon
+        linux-firmware-radeon linux-firmware-amdgpu
+    )
+    printf '\n' >> "$PROFILE/packages.x86_64"
+    local p
+    for p in "${PKGS[@]}"; do
+        if pacman -Si "$p" >/dev/null 2>&1; then
+            echo "$p" >> "$PROFILE/packages.x86_64"
+        else
+            warn "package not found in the Arch repos, skipped: $p"
+        fi
+    done
+
+    # Newer Plasma versions ship the X11 session in its own package. X11 is the safe
+    # choice for an older Radeon, so use it whenever it exists.
+    SESSION_FILE="plasma.desktop"      # Wayland session
+    local owner=""
+    owner="$(pacman -Fq usr/share/xsessions/plasmax11.desktop 2>/dev/null | head -n1 || true)"
+    owner="${owner##*/}"
+    if [ -n "$owner" ]; then
+        echo "$owner" >> "$PROFILE/packages.x86_64"
+        SESSION_FILE="plasmax11.desktop"
+        log "X11 session available (package: $owner) - using it by default"
+    else
+        warn "no X11 session found in the repos - using the Wayland session"
+    fi
+    KVANTUM_AVAILABLE=0
+    if pacman -Si kvantum >/dev/null 2>&1; then KVANTUM_AVAILABLE=1; fi
+}
+
+# ---------------------------------------------------------------- themes
+get_theme() {
+    local name="$1" url="$2"
+    if ! runuser -u builder -- env HOME="$H" git clone --depth 1 "$url" "$H/src/$name" \
+            >"$LOGDIR/$name-clone.log" 2>&1; then
+        warn "could not download $name from $url"
+        return 0
+    fi
+    if runuser -u builder -- env HOME="$H" bash -c "cd '$H/src/$name' && bash ./install.sh" \
+            </dev/null >"$LOGDIR/$name-install.log" 2>&1; then
+        log "installed $name"
+    else
+        warn "the installer for $name reported a problem (last lines below)"
+        tail -n 15 "$LOGDIR/$name-install.log" | sed 's/^/    /' | tee -a "$REPORT"
+    fi
+}
+
+step_themes() {
+    log "Installing WhiteSur themes"
+    id builder >/dev/null 2>&1 || useradd -m builder
+    rm -rf "$H/.local" "$H/.themes" "$H/.icons" "$H/.config" "$H/src"
+    install -d -o builder -g builder "$H/src"
+
+    get_theme WhiteSur-kde        https://github.com/vinceliuice/WhiteSur-kde
+    get_theme WhiteSur-icon-theme https://github.com/vinceliuice/WhiteSur-icon-theme
+    get_theme WhiteSur-gtk-theme  https://github.com/vinceliuice/WhiteSur-gtk-theme
+    get_theme WhiteSur-cursors    https://github.com/vinceliuice/WhiteSur-cursors
+
+    # Install system-wide inside the ISO (so nothing is copied into RAM at boot).
+    mkdir -p "$AIR/usr/share/themes" "$AIR/usr/share/icons" "$AIR/usr/share/Kvantum"
+    if [ -d "$H/.local/share" ]; then cp -a "$H/.local/share/." "$AIR/usr/share/"; fi
+    if [ -d "$H/.themes" ];      then cp -a "$H/.themes/."      "$AIR/usr/share/themes/"; fi
+    if [ -d "$H/.icons" ];       then cp -a "$H/.icons/."       "$AIR/usr/share/icons/"; fi
+    if [ -d "$H/.config/Kvantum" ]; then
+        cp -a "$H/.config/Kvantum/." "$AIR/usr/share/Kvantum/"
+        rm -f "$AIR/usr/share/Kvantum/kvantum.kvconfig"
+    fi
+
+    # Absolute links that point into the build user's home must point at /usr/share instead.
+    local l t
+    while IFS= read -r l; do
+        t="$(readlink "$l")"
+        case "$t" in
+            "$H"/.local/share/*) ln -sfn "/usr/share/${t#"$H"/.local/share/}" "$l" ;;
+            "$H"/.themes/*)      ln -sfn "/usr/share/themes/${t#"$H"/.themes/}" "$l" ;;
+            "$H"/.icons/*)       ln -sfn "/usr/share/icons/${t#"$H"/.icons/}" "$l" ;;
+        esac
+    done < <(find "$AIR/usr/share" -type l 2>/dev/null)
+}
+
+# ---------------------------------------------------------------- desktop settings
+step_config() {
+    log "Writing desktop settings (variant: $VARIANT)"
+    local VW="$VARIANT" S="$AIR/usr/share"
+    [ "$VW" = "dark" ] || VW="light"
+
+    COLORS="$(pick "$S/color-schemes" "^WhiteSur[-_ ]?${VW}\.colors\$" "^WhiteSur\.colors\$" "^WhiteSur")"
+    COLORS="${COLORS%.colors}"
+    PLASMA="$(pick "$S/plasma/desktoptheme" "^WhiteSur[-_]?${VW}\$" "^WhiteSur\$" "^WhiteSur")"
+    AUR="$(pick "$S/aurorae/themes" "^WhiteSur[-_]?${VW}\$" "^WhiteSur" )"
+    ICONS="$(EXCLUDE_RE='cursors|hicolor|default' pick "$S/icons" "^WhiteSur[-_]?${VW}\$" "^WhiteSur\$" "^WhiteSur")"
+    CURSOR="$(pick "$S/icons" "^WhiteSur-cursors\$" "WhiteSur.*cursor" "cursor")"
+    GTK="$(pick "$S/themes" "^WhiteSur[-_]?${VW}\$" "^WhiteSur-${VW}" "^WhiteSur")"
+    KV="$(pick "$S/Kvantum" "^WhiteSur[-_]?${VW}\$" "^WhiteSur\$" "^WhiteSur")"
+
+    log "Detected: colors=${COLORS:-none} plasma=${PLASMA:-none} window=${AUR:-none} icons=${ICONS:-none} cursor=${CURSOR:-none} gtk=${GTK:-none} kvantum=${KV:-none}"
+    local what
+    for what in COLORS PLASMA AUR ICONS CURSOR GTK KV; do
+        if [ -z "${!what}" ]; then warn "no WhiteSur $what found - that part of the look will fall back to KDE defaults"; fi
+    done
+
+    local C="$AIR/etc/skel/.config"
+    mkdir -p "$C/gtk-3.0" "$C/gtk-4.0" "$C/Kvantum" "$AIR/etc/skel/.icons/default"
+    local FONT="Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+    local FONT_BOLD="Inter,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1"
+    local FONT_SMALL="Inter,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+    local FONT_MONO="JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+
+    {
+        echo "[General]"
+        emit_if "ColorScheme=" "$COLORS"
+        echo "font=$FONT"
+        echo "menuFont=$FONT"
+        echo "toolBarFont=$FONT"
+        echo "smallestReadableFont=$FONT_SMALL"
+        echo "fixed=$FONT_MONO"
+        echo
+        echo "[Icons]"
+        emit_if "Theme=" "$ICONS"
+        echo
+        echo "[KDE]"
+        echo "SingleClick=false"
+        echo "LookAndFeelPackage=org.tackintosh.desktop"
+        if [ -n "$KV" ] && [ "${KVANTUM_AVAILABLE:-1}" = 1 ]; then echo "widgetStyle=kvantum"; fi
+        echo
+        echo "[WM]"
+        echo "activeFont=$FONT_BOLD"
+        echo
+        if [ -n "$COLORS" ] && [ -f "$S/color-schemes/$COLORS.colors" ]; then
+            cat "$S/color-schemes/$COLORS.colors"
+        fi
+    } > "$C/kdeglobals"
+
+    {
+        echo "[org.kde.kdecoration2]"
+        echo "ButtonsOnLeft=XIA"
+        echo "ButtonsOnRight="
+        if [ -n "$AUR" ]; then
+            echo "library=org.kde.kwin.aurorae"
+            echo "theme=__aurorae__svg__$AUR"
+        fi
+        echo
+        echo "[Plugins]"
+        echo "blurEnabled=false"
+        echo "contrastEnabled=false"
+    } > "$C/kwinrc"
+
+    if [ -n "$PLASMA" ]; then printf '[Theme]\nname=%s\n' "$PLASMA" > "$C/plasmarc"; fi
+    if [ -n "$KV" ]; then printf '[General]\ntheme=%s\n' "$KV" > "$C/Kvantum/kvantum.kvconfig"; fi
+
+    {
+        echo "[Mouse]"
+        emit_if "cursorTheme=" "$CURSOR"
+        echo "cursorSize=24"
+    } > "$C/kcminputrc"
+
+    printf '[Daemon]\nAutolock=false\nLockOnResume=false\n'           > "$C/kscreenlockerrc"
+    printf '[Basic Settings]\nIndexing-Enabled=false\n'                > "$C/baloofilerc"
+    printf '[KSplash]\nEngine=none\nTheme=None\n'                     > "$C/ksplashrc"
+    printf '[Formats]\nLANG=en_US.UTF-8\n'                            > "$C/plasma-localerc"
+    printf '[Wallet]\nEnabled=false\n'                                > "$C/kwalletrc"
+
+    local PREFER_DARK=0
+    if [ "$VW" = "dark" ]; then PREFER_DARK=1; fi
+    local gtkfile
+    for gtkfile in "$C/gtk-3.0/settings.ini" "$C/gtk-4.0/settings.ini"; do
+        {
+            echo "[Settings]"
+            emit_if "gtk-theme-name=" "$GTK"
+            emit_if "gtk-icon-theme-name=" "$ICONS"
+            emit_if "gtk-cursor-theme-name=" "$CURSOR"
+            echo "gtk-cursor-theme-size=24"
+            echo "gtk-font-name=Inter 10"
+            echo "gtk-decoration-layout=close,minimize,maximize:"
+            echo "gtk-application-prefer-dark-theme=$PREFER_DARK"
+        } > "$gtkfile"
+    done
+    {
+        if [ -n "$GTK" ];    then echo "gtk-theme-name=\"$GTK\""; fi
+        if [ -n "$ICONS" ];  then echo "gtk-icon-theme-name=\"$ICONS\""; fi
+        if [ -n "$CURSOR" ]; then echo "gtk-cursor-theme-name=\"$CURSOR\""; fi
+        echo "gtk-font-name=\"Inter 10\""
+    } > "$AIR/etc/skel/.gtkrc-2.0"
+    if [ -n "$CURSOR" ]; then printf '[Icon Theme]\nInherits=%s\n' "$CURSOR" > "$AIR/etc/skel/.icons/default/index.theme"; fi
+}
+
+# ---------------------------------------------------------------- panels, login screen, services
+step_desktop_and_services() {
+    log "Installing panel layout, login screen and services"
+
+    # Our own Plasma "global theme" (carries the top bar + dock layout and the look defaults).
+    local L="$AIR/usr/share/plasma/look-and-feel/org.tackintosh.desktop"
+    mkdir -p "$L/contents/layouts"
+    cat > "$L/metadata.json" <<'EOF'
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "tackintosh" }],
+        "Description": "tackintosh desktop: top bar and centered dock",
+        "Id": "org.tackintosh.desktop",
+        "License": "GPL-3.0+",
+        "Name": "tackintosh",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/LookAndFeel"
+}
+EOF
+    {
+        if [ -n "$COLORS" ]; then printf '[kdeglobals][General]\nColorScheme=%s\n' "$COLORS"; fi
+        if [ -n "$ICONS" ];  then printf '[kdeglobals][Icons]\nTheme=%s\n' "$ICONS"; fi
+        if [ -n "$KV" ] && [ "${KVANTUM_AVAILABLE:-1}" = 1 ]; then printf '[kdeglobals][KDE]\nwidgetStyle=kvantum\n'; fi
+        if [ -n "$PLASMA" ]; then printf '[plasmarc][Theme]\nname=%s\n' "$PLASMA"; fi
+        if [ -n "$CURSOR" ]; then printf '[kcminputrc][Mouse]\ncursorTheme=%s\n' "$CURSOR"; fi
+        if [ -n "$AUR" ]; then printf '[kwinrc][org.kde.kdecoration2]\nlibrary=org.kde.kwin.aurorae\ntheme=__aurorae__svg__%s\n' "$AUR"; fi
+    } > "$L/contents/defaults"
+    cp "$ASSETS/layout.js" "$L/contents/layouts/org.kde.plasma.desktop-layout.js"
+    # Belt and braces: also make it the default layout of the desktop shell itself.
+    install -Dm644 "$ASSETS/layout.js" "$AIR/usr/share/plasma/shells/org.kde.plasma.desktop/contents/layout.js"
+
+    # Login screen
+    mkdir -p "$AIR/etc/sddm.conf.d" "$AIR/usr/share/sddm/themes/breeze"
+    cat > "$AIR/etc/sddm.conf.d/10-tackintosh.conf" <<EOF
+[Autologin]
+User=liveuser
+Session=${SESSION_FILE}
+
+[Theme]
+Current=breeze
+EOF
+    cat > "$AIR/usr/share/sddm/themes/breeze/theme.conf.user" <<'EOF'
+[General]
+background=/usr/share/backgrounds/tackintosh/tackintosh.jpg
+type=image
+EOF
+
+    # Live user + services
+    install -Dm644 "$ASSETS/tackintosh-liveuser.service" "$AIR/etc/systemd/system/tackintosh-liveuser.service"
+    install -Dm644 "$ASSETS/tackintosh-create-liveuser.sh" "$AIR/usr/local/bin/tackintosh-create-liveuser"
+
+    local SYS="$AIR/etc/systemd/system"
+    mkdir -p "$SYS/multi-user.target.wants" "$SYS/bluetooth.target.wants"
+    # releng uses systemd-networkd + iwd; the desktop uses NetworkManager instead.
+    find "$SYS" -maxdepth 2 \( -name 'systemd-networkd*' -o -name 'iwd.service' \) -exec rm -rf {} + 2>/dev/null || true
+    ln -sfn /etc/systemd/system/tackintosh-liveuser.service "$SYS/multi-user.target.wants/tackintosh-liveuser.service"
+    ln -sfn /usr/lib/systemd/system/NetworkManager.service  "$SYS/multi-user.target.wants/NetworkManager.service"
+    ln -sfn /usr/lib/systemd/system/bluetooth.service       "$SYS/bluetooth.target.wants/bluetooth.service"
+    ln -sfn /usr/lib/systemd/system/sddm.service            "$SYS/display-manager.service"
+    ln -sfn /usr/lib/systemd/system/graphical.target        "$SYS/default.target"
+}
+
+main() {
+    PROFILE="${1:?usage: prepare.sh <profile-dir>}"
+    AIR="$PROFILE/airootfs"
+    mkdir -p "$LOGDIR" "$(dirname "$REPORT")" "$AIR"
+    SESSION_FILE="plasma.desktop"
+    KVANTUM_AVAILABLE=1
+    step_branding
+    step_packages
+    step_themes
+    step_config
+    step_desktop_and_services
+    log "Profile ready"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    main "$@"
+fi
