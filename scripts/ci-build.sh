@@ -14,7 +14,7 @@ log "Preparing the build container"
 pacman-key --init
 pacman-key --populate archlinux
 sed -i 's/^CheckSpace/#CheckSpace/' /etc/pacman.conf
-pacman -Syu --noconfirm --needed archiso git sassc glib2 gtk3 libxml2 imagemagick
+pacman -Syu --noconfirm --needed archiso git sassc glib2 gtk3 libxml2 imagemagick which
 pacman -Fy --noconfirm >/dev/null 2>&1 || pacman -Fy
 
 PROFILE="$REPO/build/profile"
@@ -27,7 +27,15 @@ sed -i 's/^CheckSpace/#CheckSpace/' "$PROFILE/pacman.conf"
 bash "$REPO/scripts/prepare.sh" "$PROFILE"
 
 log "Building the ISO - this is the long part (20-40 minutes)"
-mkarchiso -v -w /tmp/archiso-work -o "$OUT" "$PROFILE"
+mkdir -p "$OUT/logs"
+if ! mkarchiso -v -w /tmp/archiso-work -o "$OUT" "$PROFILE" 2>&1 | tee "$OUT/logs/mkarchiso.log"; then
+    {
+        echo "[tackintosh] ERROR: mkarchiso failed. Last 60 lines of its output:"
+        tail -n 60 "$OUT/logs/mkarchiso.log"
+    } >> "$REPORT"
+    chmod -R a+rX "$OUT"
+    exit 1
+fi
 
 chmod -R a+rX "$OUT"
 log "Done:"

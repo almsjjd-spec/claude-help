@@ -79,13 +79,10 @@ BUILD_ID=rolling
 ANSI_COLOR="38;2;123;97;255"
 LOGO=tackintosh-logo
 EOF
-    mkdir -p "$AIR/usr/lib"
-    cp "$AIR/etc/os-release" "$AIR/usr/lib/os-release"
-    cat > "$AIR/etc/lsb-release" <<'EOF'
-DISTRIB_ID="tackintosh"
-DISTRIB_RELEASE="rolling"
-DISTRIB_DESCRIPTION="tackintosh"
-EOF
+    # NOTE: mkarchiso copies airootfs in BEFORE installing packages, so we must not ship
+    # files that an Arch package also owns (/usr/lib/os-release, /etc/lsb-release): the
+    # package install would abort with "conflicting files". /etc/os-release is safe and
+    # takes priority over /usr/lib/os-release.
     echo "en_US.UTF-8 UTF-8" > "$AIR/etc/locale.gen"
     echo "LANG=en_US.UTF-8" > "$AIR/etc/locale.conf"
 
@@ -111,7 +108,7 @@ step_packages() {
         # apps
         dolphin konsole kate ark gwenview spectacle firefox
         # networking / audio / sudo
-        networkmanager wpa_supplicant pipewire pipewire-pulse wireplumber sudo pciutils usbutils
+        networkmanager wpa_supplicant pipewire pipewire-pulse pipewire-jack wireplumber sudo pciutils usbutils tesseract-data-eng
         # look
         kvantum inter-font ttf-jetbrains-mono noto-fonts noto-fonts-emoji imagemagick
         # graphics (your Radeon HD 8490 uses the open-source radeon driver + firmware)
@@ -139,7 +136,7 @@ step_packages() {
         SESSION_FILE="plasmax11.desktop"
         log "X11 session available (package: $owner) - using it by default"
     else
-        warn "no X11 session found in the repos - using the Wayland session"
+        log "no X11 session exists in this Plasma version (Wayland only) - using the Wayland session"
     fi
     KVANTUM_AVAILABLE=0
     if pacman -Si kvantum >/dev/null 2>&1; then KVANTUM_AVAILABLE=1; fi
