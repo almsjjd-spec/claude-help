@@ -2,7 +2,7 @@
 
 A Mac-looking, Arch-based live USB: KDE Plasma, WhiteSur theme, Inter font,
 top bar, centered dock. First version: **live USB only** (boot it and try it;
-an installer comes after we confirm it boots).
+an installer comes after we confirm it boots on your HP).
 
 ## Build it (about 30 minutes, nothing to install)
 
@@ -34,10 +34,10 @@ Use a USB stick of 8 GB or more (everything on it will be erased).
 On Windows, use Rufus (rufus.ie): pick the .iso, leave defaults, and if it
 asks, choose **"Write in DD Image mode"**. Balena Etcher also works.
 
-## Boot it 
+## Boot it on the HP
 
 Restart and tap the boot-menu key right at power-on (on HP it is usually
-**F9**, sometimes Esc then F9) (On Dell usually its f12). Pick the USB stick. In the menu choose
+**F9**, sometimes Esc then F9). Pick the USB stick. In the menu choose
 "tackintosh live session". It logs in by itself as "liveuser" (no password).
 
 ## Report bugs

@@ -29,7 +29,8 @@ safe(function () { top.hiding = "none"; });
 safe(function () { top.floating = false; });
 safe(function () { top.opacity = "translucent"; });
 
-var logo = top.addWidget("org.kde.plasma.kickoff");
+// Full-screen app grid (like Launchpad) instead of the standard Plasma start menu.
+var logo = top.addWidget("org.kde.plasma.kickerdash");
 safe(function () {
     logo.currentConfigGroup = ["General"];
     logo.writeConfig("icon", "tackintosh-logo");
@@ -43,12 +44,15 @@ var clock = top.addWidget("org.kde.plasma.digitalclock");
 safe(function () {
     clock.currentConfigGroup = ["Appearance"];
     clock.writeConfig("showDate", true);
+    clock.writeConfig("dateDisplayFormat", "BesideTime");
+    clock.writeConfig("dateFormat", "custom");
+    clock.writeConfig("customDateFormat", "ddd d MMM");
 });
 
 // ---- dock ----
 var dock = new Panel();
 dock.location = "bottom";
-dock.height = 56;
+dock.height = 64;
 safe(function () { dock.alignment = "center"; });
 safe(function () { dock.lengthMode = "fit"; });
 safe(function () { dock.floating = true; });
@@ -65,7 +69,7 @@ safe(function () {
         "applications:org.kde.dolphin.desktop",
         "applications:firefox.desktop",
         "applications:org.kde.konsole.desktop",
-        "applications:org.kde.kate.desktop",
+        "applications:geany.desktop",
         "applications:org.kde.gwenview.desktop",
         "applications:systemsettings.desktop"
     ]);

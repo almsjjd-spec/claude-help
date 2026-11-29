@@ -86,6 +86,56 @@ EOF
     echo "en_US.UTF-8 UTF-8" > "$AIR/etc/locale.gen"
     echo "LANG=en_US.UTF-8" > "$AIR/etc/locale.conf"
 
+    # Firefox: use the desktop's window frame instead of drawing its own flat one.
+    local ffdir
+    for ffdir in "$AIR/usr/lib/firefox/defaults/pref" "$AIR/usr/lib/firefox/browser/defaults/preferences"; do
+        mkdir -p "$ffdir"
+        cat > "$ffdir/tackintosh.js" <<'EOF'
+pref("browser.tabs.inTitlebar", 0);
+pref("widget.use-xdg-desktop-portal.file-picker", 1);
+EOF
+    done
+
+    # fastfetch: show our own thumbtack logo, and give it an entry in the app grid.
+    mkdir -p "$AIR/usr/share/tackintosh" "$AIR/etc/skel/.config/fastfetch" "$AIR/usr/share/applications"
+    cat > "$AIR/usr/share/tackintosh/logo.txt" <<'EOF'
+$1   __________
+$1  |__________|
+$1     |    |
+$1     |    |
+$1   __|____|__
+$1  |__________|
+$1       ||
+$1       ||
+$1       \/
+EOF
+    cat > "$AIR/etc/skel/.config/fastfetch/config.jsonc" <<'EOF'
+{
+  "logo": {
+    "type": "file",
+    "source": "/usr/share/tackintosh/logo.txt",
+    "color": { "1": "blue" },
+    "padding": { "right": 3 }
+  },
+  "modules": [
+    "title", "separator", "os", "host", "kernel", "uptime", "packages",
+    "shell", "de", "wm", "terminal", "cpu", "gpu", "memory", "disk",
+    "break", "colors"
+  ]
+}
+EOF
+    cat > "$AIR/usr/share/applications/tackintosh-fastfetch.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Fastfetch
+GenericName=System Information
+Comment=Show information about this computer in a terminal
+Exec=konsole --hold -e fastfetch
+Icon=utilities-terminal
+Terminal=false
+Categories=System;
+EOF
+
     # Inter as the default sans-serif font everywhere (Firefox, GTK apps, ...).
     mkdir -p "$AIR/etc/fonts/conf.d"
     cat > "$AIR/etc/fonts/conf.d/60-tackintosh-inter.conf" <<'EOF'
@@ -106,11 +156,11 @@ step_packages() {
         plasma-desktop sddm sddm-kcm kscreen powerdevil plasma-nm plasma-pa bluedevil bluez bluez-utils
         kde-gtk-config breeze-gtk xdg-desktop-portal-kde appmenu-gtk-module qt6-wayland qt6-tools
         # apps
-        dolphin konsole kate ark gwenview spectacle firefox
+        dolphin konsole geany ark gwenview spectacle firefox
         # networking / audio / sudo
         networkmanager wpa_supplicant pipewire pipewire-pulse pipewire-jack wireplumber sudo pciutils usbutils tesseract-data-eng
         # look
-        kvantum inter-font ttf-jetbrains-mono noto-fonts noto-fonts-emoji imagemagick
+        kvantum inter-font ttf-jetbrains-mono noto-fonts noto-fonts-emoji imagemagick fastfetch
         # graphics (your Radeon HD 8490 uses the open-source radeon driver + firmware)
         mesa mesa-utils xorg-server xf86-video-ati xf86-input-libinput vulkan-radeon
         linux-firmware-radeon linux-firmware-amdgpu
@@ -255,8 +305,10 @@ step_config() {
         fi
         echo
         echo "[Plugins]"
-        echo "blurEnabled=false"
-        echo "contrastEnabled=false"
+        echo "blurEnabled=true"
+        echo "contrastEnabled=true"
+        echo "magiclampEnabled=true"
+        echo "squashEnabled=false"
     } > "$C/kwinrc"
 
     if [ -n "$PLASMA" ]; then printf '[Theme]\nname=%s\n' "$PLASMA" > "$C/plasmarc"; fi
@@ -273,6 +325,8 @@ step_config() {
     printf '[KSplash]\nEngine=none\nTheme=None\n'                     > "$C/ksplashrc"
     printf '[Formats]\nLANG=en_US.UTF-8\n'                            > "$C/plasma-localerc"
     printf '[Wallet]\nEnabled=false\n'                                > "$C/kwalletrc"
+    # Spotlight-style search on Super+Space, Super+Q closes a window.
+    printf '[services][org.kde.krunner.desktop]\n_launch=Meta+Space\\tAlt+F2\\tSearch,Alt+Space\\tAlt+F2\\tSearch,KRunner\n\n[kwin]\nWindow Close=Alt+F4\\tMeta+Q,Alt+F4,Close Window\n' > "$C/kglobalshortcutsrc"
 
     local PREFER_DARK=0
     if [ "$VW" = "dark" ]; then PREFER_DARK=1; fi
