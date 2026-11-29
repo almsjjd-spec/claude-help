@@ -29,11 +29,31 @@ safe(function () { top.hiding = "none"; });
 safe(function () { top.floating = false; });
 safe(function () { top.opacity = "translucent"; });
 
-// Full-screen app grid (like Launchpad) instead of the standard Plasma start menu.
-var logo = top.addWidget("org.kde.plasma.kickerdash");
+// Launcher on the logo. LAUNCHER is filled in when the ISO is built:
+// the full-screen Application Dashboard (from kdeplasma-addons) when it is available,
+// otherwise the standard start menu in grid mode.
+var LAUNCHER = "@LAUNCHER@";
+var FAVORITES = [
+    "org.kde.dolphin.desktop",
+    "firefox.desktop",
+    "org.kde.konsole.desktop",
+    "geany.desktop",
+    "org.kde.gwenview.desktop",
+    "tackintosh-fastfetch.desktop",
+    "systemsettings.desktop"
+];
+var logo = top.addWidget(LAUNCHER);
 safe(function () {
     logo.currentConfigGroup = ["General"];
     logo.writeConfig("icon", "tackintosh-logo");
+    logo.writeConfig("alphaSort", true);
+    if (LAUNCHER === "org.kde.plasma.kickoff") {
+        logo.writeConfig("applicationsDisplay", 0);   // 0 = grid
+        logo.writeConfig("favoritesDisplay", 0);      // 0 = grid
+        logo.writeConfig("favorites", FAVORITES);
+    } else {
+        logo.writeConfig("favoriteApps", FAVORITES);
+    }
 });
 
 top.addWidget("org.kde.plasma.appmenu");

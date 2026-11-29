@@ -190,6 +190,16 @@ step_packages() {
     fi
     KVANTUM_AVAILABLE=0
     if pacman -Si kvantum >/dev/null 2>&1; then KVANTUM_AVAILABLE=1; fi
+
+    # The full-screen "Application Dashboard" widget lives in kdeplasma-addons.
+    LAUNCHER="org.kde.plasma.kickoff"
+    if pacman -Si kdeplasma-addons >/dev/null 2>&1; then
+        echo "kdeplasma-addons" >> "$PROFILE/packages.x86_64"
+        LAUNCHER="org.kde.plasma.kickerdash"
+        log "Using the full-screen Application Dashboard as the launcher"
+    else
+        warn "kdeplasma-addons not found - using the standard start menu instead"
+    fi
 }
 
 # ---------------------------------------------------------------- themes
@@ -383,6 +393,9 @@ EOF
     cp "$ASSETS/layout.js" "$L/contents/layouts/org.kde.plasma.desktop-layout.js"
     # Belt and braces: also make it the default layout of the desktop shell itself.
     install -Dm644 "$ASSETS/layout.js" "$AIR/usr/share/plasma/shells/org.kde.plasma.desktop/contents/layout.js"
+    sed -i "s|@LAUNCHER@|${LAUNCHER}|" \
+        "$L/contents/layouts/org.kde.plasma.desktop-layout.js" \
+        "$AIR/usr/share/plasma/shells/org.kde.plasma.desktop/contents/layout.js"
 
     # Login screen
     mkdir -p "$AIR/etc/sddm.conf.d" "$AIR/usr/share/sddm/themes/breeze"
@@ -421,6 +434,7 @@ main() {
     mkdir -p "$LOGDIR" "$(dirname "$REPORT")" "$AIR"
     SESSION_FILE="plasma.desktop"
     KVANTUM_AVAILABLE=1
+    LAUNCHER="org.kde.plasma.kickoff"
     step_branding
     step_packages
     step_themes
