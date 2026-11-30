@@ -35,7 +35,7 @@ If it won't boot, turn **Secure Boot** off in the BIOS settings and try again.
 
 - Set Type to **Linux** and Version to **Arch Linux (64-bit)**
 - Give it 4 GB of RAM, 2 or more CPUs, and no virtual hard disk
-- Leave **Enable EFI** off
+- Leave **Enable EFI** off for **BIOS** systems
 - Virtualization (VT-x or AMD-V) must be switched on in your PC's BIOS, otherwise only 32-bit systems are offered
 
 ## Build it yourself
