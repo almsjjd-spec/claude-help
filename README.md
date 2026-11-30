@@ -46,6 +46,7 @@ You don't need Linux. GitHub builds the ISO for you:
 2. Create a file named `.github/workflows/build.yml` and paste in the contents of `WORKFLOW-build.yml`.
 3. Open the **Actions** tab, choose **Build tackintosh ISO**, and click **Run workflow**.
 4. After 20 to 40 minutes, download the `tackintosh-iso` artifact from the finished run. It is kept for 7 days. A `build-report.txt` comes with it and lists anything that didn't install.
+5. Building it yourself may be better as the main branch gets updated before a **release**.
 
 ### How it works
 
