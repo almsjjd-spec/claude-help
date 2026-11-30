@@ -1,53 +1,97 @@
 # tackintosh
 
-A Mac-looking, Arch-based live USB: KDE Plasma, WhiteSur theme, Inter font,
-top bar, centered dock. First version: **live USB only** (boot it and try it;
-an installer comes after we confirm it boots on your HP).
+A Mac-style desktop on Arch Linux. It runs KDE Plasma with the WhiteSur theme, the Inter font, a menu-style top bar and a centered floating dock, and it boots from a USB stick.
 
-## Build it (about 30 minutes, nothing to install)
+> **Status: alpha.** tackintosh is a live image only. You boot it from a USB stick and try it out. There is no installer yet, and nothing you do in it is saved after shutdown. Expect bugs.
 
-1. **Make the repository Public.** On GitHub open your repo, then
-   Settings, scroll to the bottom ("Danger Zone"), Change visibility, Public.
-   Free private repos only get 500 MB of build storage and the ISO is
-   bigger than that. Nothing secret is in this project.
-2. **Upload the files.** In the repo click "Add file", then "Upload files".
-   Unzip this project on your computer first, then drag in everything:
-   `README.md`, `WORKFLOW-build.yml`, and the `scripts` and `assets` folders.
-   Click "Commit changes".
-3. **Create the workflow file.** Click "Add file", then "Create new file".
-   In the name box type exactly `.github/workflows/build.yml`
-   (typing the slashes makes the folders). Open `WORKFLOW-build.yml` from
-   this project in Notepad, copy everything, paste it into the big box,
-   click "Commit changes".
-4. **Run it.** Open the "Actions" tab, click "Build tackintosh ISO" on the
-   left, then "Run workflow" (green button), then "Run workflow" again.
-5. **Wait** 20 to 40 minutes. A green tick means it worked.
-6. **Download.** Click the finished run, scroll to "Artifacts", click
-   `tackintosh-iso`. You get a .zip; unzip it to get `tackintosh-....iso`.
+<img width="1920" height="1080" alt="VirtualBox_tackintosh 0 0 3_30_11_2026_15_00_01" src="https://github.com/user-attachments/assets/7ce7fb99-0652-49b8-a1eb-e02d88dd7d99" />
 
-If the run turns red, open the run, download the `build-report` artifact
-(or copy the red error text) and send it to me.
+## Features
 
-## Put it on a USB stick
+- KDE Plasma 6 on Arch Linux, built from Arch's own official live-ISO profile
+- WhiteSur look: window theme, icons, cursors and colors
+- Top bar with a logo menu, window menus, system tray and clock
+- Centered, floating dock
+- Window buttons on the left, with rounded corners
+- Inter as the system font, JetBrains Mono for code
+- Apps included: Dolphin (files), Konsole (terminal), Firefox, Geany (text editor), Gwenview (images), Spectacle (screenshots), Ark (archives) and fastfetch (system info)
+- Original logo and wallpaper made for this project
 
-Use a USB stick of 8 GB or more (everything on it will be erased).
-On Windows, use Rufus (rufus.ie): pick the .iso, leave defaults, and if it
-asks, choose **"Write in DD Image mode"**. Balena Etcher also works.
+## Download
 
-## Boot it on the HP
+Get the latest `.iso` from the [Releases](../../releases) page. Each release lists what works and what doesn't.
 
-Restart and tap the boot-menu key right at power-on (on HP it is usually
-**F9**, sometimes Esc then F9). Pick the USB stick. In the menu choose
-"tackintosh live session". It logs in by itself as "liveuser" (no password).
+## Try it
 
-## Report bugs
+**Requirements:** a 64-bit PC, 4 GB of RAM or more, and a USB stick of 4 GB or more. Everything on the stick will be erased.
 
-Tell me: did it boot, did the desktop appear, what looks wrong (a photo of
-the screen is perfect), and whether the screen is smooth or laggy. If the
-desktop loads, open Konsole (the black terminal icon in the dock), type
-`lspci | grep -i vga` and send me that line.
+1. **Write the ISO to the USB stick.** On Windows use [Rufus](https://rufus.ie) and choose **"Write in DD Image mode"** when it asks. [Balena Etcher](https://etcher.balena.io) also works.
+2. **Boot from the stick.** Restart and tap the boot-menu key as the logo appears. It depends on the maker: F12 on Dell, Lenovo and Acer, F9 on HP, F8 or Esc on ASUS, F11 or F12 on MSI and Gigabyte.
+3. **Pick "tackintosh live session"** in the menu and wait one to three minutes. It signs in automatically as `liveuser`, which has no password.
 
-## Switching to a dark look
+If it won't boot, turn **Secure Boot** off in the BIOS settings and try again.
 
-In `scripts/prepare.sh` change `VARIANT="light"` to `VARIANT="dark"`
-and run the build again.
+### In VirtualBox
+
+- Set Type to **Linux** and Version to **Arch Linux (64-bit)**
+- Give it 4 GB of RAM, 2 or more CPUs, and no virtual hard disk
+- Leave **Enable EFI** off
+- Virtualization (VT-x or AMD-V) must be switched on in your PC's BIOS, otherwise only 32-bit systems are offered
+
+## Build it yourself
+
+You don't need Linux. GitHub builds the ISO for you:
+
+1. Copy this repo to your own GitHub account. Keep it **Public**, because free private repos don't have enough storage for the ISO.
+2. Create a file named `.github/workflows/build.yml` and paste in the contents of `WORKFLOW-build.yml`.
+3. Open the **Actions** tab, choose **Build tackintosh ISO**, and click **Run workflow**.
+4. After 20 to 40 minutes, download the `tackintosh-iso` artifact from the finished run. It is kept for 7 days. A `build-report.txt` comes with it and lists anything that didn't install.
+
+### How it works
+
+GitHub starts an Arch Linux container, takes Arch's official live-ISO template, adds KDE Plasma and the WhiteSur themes, applies the branding and desktop layout, and packs everything into an ISO with `mkarchiso`.
+
+| Path | What it does |
+| --- | --- |
+| `WORKFLOW-build.yml` | The GitHub Actions workflow (goes in `.github/workflows/build.yml`) |
+| `scripts/ci-build.sh` | Runs inside the Arch container and calls `mkarchiso` |
+| `scripts/prepare.sh` | Brands the profile, picks packages, installs themes, writes desktop settings |
+| `assets/layout.js` | The top bar and dock layout |
+| `assets/` | Logo, wallpaper, boot-menu picture and the live-session setup files |
+
+### Customizing
+
+- **Light or dark:** in `scripts/prepare.sh`, change `VARIANT="light"` to `VARIANT="dark"`.
+- **Apps:** edit the package list (`PKGS`) in `scripts/prepare.sh`.
+- **Panels and dock:** edit `assets/layout.js`.
+
+## Known limitations
+
+- Live USB only for now: no installer, and changes are lost on shutdown
+- Plasma 6.8 is Wayland-only, so there is no X11 session
+- No zoom-on-hover effect for the dock, because Plasma 6.8 has no supported way to add it
+- Early alpha: some parts of the Mac look are still unconfirmed on real hardware
+
+See the latest release for the current list.
+
+## Roadmap
+
+- Full-screen app grid (Application Dashboard) as the launcher
+- App name shown next to the logo in the top bar
+- WhiteSur login screen
+- Installer
+
+## Credits
+
+- [WhiteSur](https://github.com/vinceliuice) themes by Vince Liu (vinceliuice): WhiteSur-kde, WhiteSur-icon-theme, WhiteSur-gtk-theme and WhiteSur-cursors
+- [KDE Plasma](https://kde.org/plasma-desktop/) and [Arch Linux](https://archlinux.org), including the `archiso` tooling
+- [Inter](https://rsms.me/inter/) by Rasmus Andersson and [JetBrains Mono](https://www.jetbrains.com/lp/mono/)
+- Build scripts written with help from Claude (Anthropic)
+
+## License
+
+The license for this repository's own files has not been chosen yet. Third-party themes, fonts and software included in the ISO keep their own licenses.
+
+## Disclaimer
+
+tackintosh is an independent hobby project. It is not affiliated with or endorsed by Apple, Arch Linux or KDE.
