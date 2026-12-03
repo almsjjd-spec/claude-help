@@ -403,9 +403,7 @@ make_preview() {
 # Writes one global theme package: its settings (colors, icons, Plasma style, window theme,
 # cursor, widget style) and the top bar + dock layout.
 make_lookandfeel() {
-    local id="$1" title="$2" vw="$3" opacity="translucent"
-    # The light theme uses solid white panels; the dark theme keeps them translucent.
-    [ "$vw" = "light" ] && opacity="opaque"
+    local id="$1" title="$2" vw="$3" opacity="translucent"   # translucent top bar and dock in both themes
     resolve_variant "$vw"
     local L="$AIR/usr/share/plasma/look-and-feel/$id"
     mkdir -p "$L/contents/layouts"
@@ -464,8 +462,7 @@ step_desktop_and_services() {
     make_lookandfeel org.tackintosh.desktop-dark "tackintosh Dark" dark
 
     # Belt and braces: the shell's own default layout follows the variant this ISO boots with.
-    local BOOT_OPACITY="opaque"
-    [ "$VARIANT" = "dark" ] && BOOT_OPACITY="translucent"
+    local BOOT_OPACITY="translucent"
     install -Dm644 "$ASSETS/layout.js" "$AIR/usr/share/plasma/shells/org.kde.plasma.desktop/contents/layout.js"
     sed -i -e "s|@LAUNCHER@|${LAUNCHER}|" -e "s|@PANEL_OPACITY@|${BOOT_OPACITY}|g" \
         "$AIR/usr/share/plasma/shells/org.kde.plasma.desktop/contents/layout.js"
