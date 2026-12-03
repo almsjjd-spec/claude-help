@@ -498,6 +498,45 @@ EOF
     ln -sfn /usr/lib/systemd/system/graphical.target        "$SYS/default.target"
 }
 
+# ---------------------------------------------------------------- installer (Calamares)
+# Adds the graphical installer so the ISO can install tackintosh to a disk, not just run live.
+# If the installer package could not be built, the ISO is still built as a live-only image.
+step_installer() {
+    local LOCAL_REPO="$REPO/build/localrepo"
+    if ! ls "$LOCAL_REPO"/calamares-*.pkg.tar.* >/dev/null 2>&1; then
+        warn "The installer (Calamares) was not built - this ISO is live-only and cannot install to a disk"
+        return 0
+    fi
+    log "Adding the installer (Calamares)"
+
+    # The package comes from a small local repository (unsigned, local only).
+    cat >> "$PROFILE/pacman.conf" <<EOF
+
+[tackintosh-local]
+SigLevel = Optional TrustAll
+Server = file://$LOCAL_REPO
+EOF
+    printf 'calamares\n' >> "$PROFILE/packages.x86_64"
+    # os-prober lets the bootloader list other systems (for example Windows).
+    if pacman -Si os-prober >/dev/null 2>&1; then printf 'os-prober\n' >> "$PROFILE/packages.x86_64"; fi
+
+    # Installer settings and branding live in our own folder; the launcher copies them over
+    # Calamares' example files when it starts (the package owns /etc/calamares).
+    local D="$AIR/usr/share/tackintosh/calamares"
+    mkdir -p "$D"
+    cp -a "$REPO/installer/calamares/." "$D/"
+    install -Dm644 "$ASSETS/tackintosh-logo.svg" "$D/branding/tackintosh/logo.svg"
+    local IMC; if command -v magick >/dev/null 2>&1; then IMC=(magick); else IMC=(convert); fi
+    "${IMC[@]}" "$ASSETS/tackintosh.jpg" -resize '1000x' -quality 85 "$D/branding/tackintosh/welcome.jpg" \
+        || warn "could not make the installer welcome picture"
+
+    install -Dm755 "$REPO/installer/tackintosh-installer"         "$AIR/usr/local/bin/tackintosh-installer"
+    install -Dm755 "$REPO/installer/tackintosh-post-install.sh"   "$AIR/usr/local/bin/tackintosh-post-install"
+    install -Dm755 "$REPO/installer/tackintosh-firstboot.sh"      "$AIR/usr/local/bin/tackintosh-firstboot"
+    install -Dm644 "$REPO/installer/tackintosh-firstboot.service" "$AIR/etc/systemd/system/tackintosh-firstboot.service"
+    install -Dm644 "$REPO/installer/tackintosh-installer.desktop" "$AIR/usr/share/applications/tackintosh-installer.desktop"
+}
+
 main() {
     PROFILE="${1:?usage: prepare.sh <profile-dir>}"
     AIR="$PROFILE/airootfs"
@@ -512,6 +551,7 @@ main() {
     step_themes
     step_config
     step_desktop_and_services
+    step_installer
     log "Profile ready"
 }
 

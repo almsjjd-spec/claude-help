@@ -17,6 +17,7 @@ A Mac-style desktop on Arch Linux. It runs KDE Plasma with the WhiteSur theme, t
 - Inter as the system font, JetBrains Mono for code
 - Apps included: Dolphin (files), Konsole (terminal), Firefox, Geany (text editor), Gwenview (images), Spectacle (screenshots), Ark (archives) and fastfetch (system info)
 - Original logo and wallpaper made for this project
+- A graphical installer (Calamares) to put tackintosh on a disk. Works on old BIOS computers and newer UEFI ones
 
 ## Download
 
@@ -39,6 +40,16 @@ If it won't boot, turn **Secure Boot** off in the BIOS settings and try again.
 - Leave **Enable EFI** off for **BIOS** systems
 - Virtualization (VT-x or AMD-V) must be switched on in your PC's BIOS, otherwise only 32-bit systems are offered
 
+## Install it on a disk
+
+Boot the ISO as before, then double-click **Install tackintosh** on the desktop (or open it from the app grid). The installer asks for your language, keyboard, where to install, and a name and password. Your first user can use `sudo`; the root account is locked.
+
+> **The installer can erase a disk.** Choose carefully on the "Where to install" step, and unplug drives you want to keep safe. Try it in VirtualBox first if you can.
+
+- **Dual boot:** if the disk already has Windows, choose "Install alongside". The boot menu (GRUB) lists both systems.
+- **If the installer window does not open:** start Konsole and run `tackintosh-installer`. The log is in `/tmp/tackintosh-installer.log`.
+- **After the first start:** a small background job sets up the package keys and picks fast download servers. It needs internet and runs once.
+
 ## Build it yourself
 
 You don't need Linux. GitHub builds the ISO for you:
@@ -58,6 +69,8 @@ GitHub starts an Arch Linux container, takes Arch's official live-ISO template, 
 | `WORKFLOW-build.yml` | The GitHub Actions workflow (goes in `.github/workflows/build.yml`) |
 | `scripts/ci-build.sh` | Runs inside the Arch container and calls `mkarchiso` |
 | `scripts/prepare.sh` | Brands the profile, picks packages, installs themes, writes desktop settings |
+| `scripts/build-calamares.sh` | Builds the Calamares installer from the AUR into a small local package repo |
+| `installer/` | Installer settings and branding, the clean-up that runs on the installed system, and the first-boot job |
 | `assets/layout.js` | The top bar and dock layout |
 | `assets/` | Logo, wallpaper, boot-menu picture and the live-session setup files |
 
@@ -69,7 +82,9 @@ GitHub starts an Arch Linux container, takes Arch's official live-ISO template, 
 
 ## Known limitations
 
-- Live USB only for now: no installer, and changes are lost on shutdown
+- In the live session, changes are lost on shutdown. Install it to a disk to keep them
+- The installer is new and not yet tested on real hardware. Test it in VirtualBox first
+- GTK apps (such as Firefox) may not follow a theme switch made while the system is running
 - Plasma 6.8 is Wayland-only, so there is no X11 session
 - No zoom-on-hover effect for the dock, because Plasma 6.8 has no supported way to add it
 - Early alpha: some parts of the Mac look are still unconfirmed on real hardware
@@ -81,7 +96,6 @@ See the latest release for the current list.
 - Full-screen app grid (Application Dashboard) as the launcher
 - App name shown next to the logo in the top bar
 - WhiteSur login screen
-- Installer
 
 ## Credits
 

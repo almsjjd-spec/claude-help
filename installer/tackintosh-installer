@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Starts the tackintosh installer (Calamares) with administrator rights.
+LOG=/tmp/tackintosh-installer.log
+SRC=/usr/share/tackintosh/calamares
+
+if [ "$(id -u)" -ne 0 ]; then
+    exec sudo -E "$0" "$@"
+fi
+
+if ! command -v calamares >/dev/null 2>&1 || [ ! -d "$SRC" ]; then
+    echo "The installer is not part of this system." >&2
+    exit 1
+fi
+
+# Use our settings, modules and branding instead of Calamares' examples.
+mkdir -p /etc/calamares
+cp -a "$SRC/." /etc/calamares/
+
+exec calamares "$@" >>"$LOG" 2>&1

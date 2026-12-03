@@ -14,7 +14,11 @@ log "Preparing the build container"
 pacman-key --init
 pacman-key --populate archlinux
 sed -i 's/^CheckSpace/#CheckSpace/' /etc/pacman.conf
-pacman -Syu --noconfirm --needed archiso git sassc glib2 gtk3 libxml2 imagemagick which
+pacman -Syu --noconfirm --needed archiso git sassc glib2 gtk3 libxml2 imagemagick which sudo base-devel
+# A normal user for building themes and packages (they refuse to run as root).
+id builder >/dev/null 2>&1 || useradd -m builder
+printf 'builder ALL=(ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/builder
+chmod 440 /etc/sudoers.d/builder
 pacman -Fy --noconfirm >/dev/null 2>&1 || pacman -Fy
 
 PROFILE="$REPO/build/profile"
@@ -23,6 +27,20 @@ mkdir -p "$REPO/build"
 # Start from Arch's own official live-ISO profile so boot menus always match the archiso version.
 cp -r /usr/share/archiso/configs/releng "$PROFILE"
 sed -i 's/^CheckSpace/#CheckSpace/' "$PROFILE/pacman.conf"
+
+# The installer (Calamares) is not in Arch's normal repositories, so build it from the AUR.
+# If that fails, the ISO is still built, just without the installer.
+mkdir -p "$OUT/logs"
+log "Building the installer (Calamares) from the AUR"
+if bash "$REPO/scripts/build-calamares.sh" "$REPO/build/localrepo" > "$OUT/logs/calamares-build.log" 2>&1; then
+    log "Installer package built"
+else
+    {
+        echo "[tackintosh] WARNING: the installer could not be built. Last 40 lines of its log:"
+        tail -n 40 "$OUT/logs/calamares-build.log"
+    } | tee -a "$REPORT"
+    rm -rf "$REPO/build/localrepo"
+fi
 
 bash "$REPO/scripts/prepare.sh" "$PROFILE"
 
@@ -53,6 +71,14 @@ if [ -d "$LF" ]; then
             log "  hidden: $n"
         fi
     done
+fi
+
+# Check that the installer made it into the ISO.
+AF="/tmp/archiso-work/x86_64/airootfs"
+if [ -x "$AF/usr/bin/calamares" ] && [ -f "$AF/usr/share/tackintosh/calamares/settings.conf" ]; then
+    log "Installer: calamares is in the ISO"
+else
+    echo "[tackintosh] WARNING: no installer in this ISO (live-only image)" | tee -a "$REPORT"
 fi
 
 chmod -R a+rX "$OUT"

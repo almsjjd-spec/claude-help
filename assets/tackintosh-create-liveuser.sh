@@ -26,3 +26,12 @@ fi
 install -d -m 750 /etc/sudoers.d
 printf '%%wheel ALL=(ALL:ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/10-tackintosh-live
 chmod 440 /etc/sudoers.d/10-tackintosh-live
+
+# Live session only: put an "Install tackintosh" icon on the desktop.
+if [ -f /usr/share/applications/tackintosh-installer.desktop ] && id liveuser >/dev/null 2>&1; then
+    install -d -o liveuser -g liveuser /home/liveuser/Desktop
+    if [ ! -e /home/liveuser/Desktop/tackintosh-installer.desktop ]; then
+        install -m 755 -o liveuser -g liveuser /usr/share/applications/tackintosh-installer.desktop \
+            /home/liveuser/Desktop/tackintosh-installer.desktop
+    fi
+fi
