@@ -27,7 +27,9 @@ top.location = "top";
 top.height = 28;
 safe(function () { top.hiding = "none"; });
 safe(function () { top.floating = false; });
-safe(function () { top.opacity = "translucent"; });
+// The panel opacity placeholder below is filled in per theme when the ISO is built:
+// "opaque" (solid white) for tackintosh, "translucent" for tackintosh Dark.
+safe(function () { top.opacity = "@PANEL_OPACITY@"; });
 
 // Launcher on the logo. LAUNCHER is filled in when the ISO is built:
 // the full-screen Application Dashboard (from kdeplasma-addons) when it is available,
@@ -77,7 +79,7 @@ safe(function () { dock.alignment = "center"; });
 safe(function () { dock.lengthMode = "fit"; });
 safe(function () { dock.floating = true; });
 safe(function () { dock.hiding = "none"; });
-safe(function () { dock.opacity = "translucent"; });
+safe(function () { dock.opacity = "@PANEL_OPACITY@"; });
 // fallback bounds in case "fit" is not available on this Plasma version
 safe(function () { dock.minimumLength = 320; });
 safe(function () { dock.maximumLength = 900; });
