@@ -27,8 +27,8 @@ top.location = "top";
 top.height = 28;
 safe(function () { top.hiding = "none"; });
 safe(function () { top.floating = false; });
-// The panel opacity placeholder below is filled in per theme when the ISO is built:
-// "opaque" (solid white) for tackintosh, "translucent" for tackintosh Dark.
+// The panel opacity placeholder below is filled in when the ISO is built
+// (currently "translucent" for both themes).
 safe(function () { top.opacity = "@PANEL_OPACITY@"; });
 
 // Launcher on the logo. LAUNCHER is filled in when the ISO is built:
