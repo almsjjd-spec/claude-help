@@ -252,20 +252,44 @@ step_themes() {
     done < <(find "$AIR/usr/share" -type l 2>/dev/null)
 }
 
+# ---------------------------------------------------------------- light / dark lookup
+# resolve_variant <light|dark>
+# Works out which installed WhiteSur parts belong to the light or the dark look and sets
+# COLORS PLASMA AUR ICONS CURSOR GTK KV KVSTYLE.
+# NOTE: WhiteSur's plain "WhiteSur" Plasma style is a DARK style (dark panels, white text),
+# even next to the light window theme. The light Plasma style is "WhiteSur-alt" (white
+# panels, dark text), so the light look has to use that one.
+resolve_variant() {
+    local VW="$1" S="$AIR/usr/share"
+    if [ "$VW" = "dark" ]; then
+        COLORS="$(pick "$S/color-schemes" '^WhiteSurDark\.colors$' '^WhiteSur[-_ ]?dark\.colors$' '^WhiteSur')"
+        PLASMA="$(pick "$S/plasma/desktoptheme" '^WhiteSur-dark$' '^WhiteSur[-_]?dark$' '^WhiteSur')"
+        AUR="$(pick "$S/aurorae/themes" '^WhiteSur-dark$' '^WhiteSur[-_]?dark$' '^WhiteSur')"
+        ICONS="$(EXCLUDE_RE='cursors|hicolor|default' pick "$S/icons" '^WhiteSur-dark$' '^WhiteSur[-_]?dark$' '^WhiteSur')"
+        GTK="$(pick "$S/themes" '^WhiteSur-Dark$' '^WhiteSur[-_]?dark$' '^WhiteSur')"
+        KVSTYLE="kvantum-dark"      # Kvantum then uses the "WhiteSurDark" theme that sits inside the WhiteSur folder
+    else
+        COLORS="$(pick "$S/color-schemes" '^WhiteSur\.colors$' '^WhiteSur[-_ ]?light\.colors$' '^WhiteSur')"
+        PLASMA="$(pick "$S/plasma/desktoptheme" '^WhiteSur-alt$' '^WhiteSur$' '^WhiteSur')"
+        AUR="$(pick "$S/aurorae/themes" '^WhiteSur$' '^WhiteSur[-_]?light$' '^WhiteSur')"
+        ICONS="$(EXCLUDE_RE='cursors|hicolor|default' pick "$S/icons" '^WhiteSur-light$' '^WhiteSur$' '^WhiteSur')"
+        GTK="$(pick "$S/themes" '^WhiteSur-Light$' '^WhiteSur[-_]?light$' '^WhiteSur')"
+        KVSTYLE="kvantum"
+    fi
+    COLORS="${COLORS%.colors}"
+    CURSOR="$(pick "$S/icons" '^WhiteSur-cursors$' 'WhiteSur.*cursor' 'cursor')"
+    KV="$(pick "$S/Kvantum" '^WhiteSur$' '^WhiteSur')"
+}
+
 # ---------------------------------------------------------------- desktop settings
 step_config() {
     log "Writing desktop settings (variant: $VARIANT)"
     local VW="$VARIANT" S="$AIR/usr/share"
     [ "$VW" = "dark" ] || VW="light"
+    LNF_ID="org.tackintosh.desktop"
+    [ "$VW" = "dark" ] && LNF_ID="org.tackintosh.desktop-dark"
 
-    COLORS="$(pick "$S/color-schemes" "^WhiteSur[-_ ]?${VW}\.colors\$" "^WhiteSur\.colors\$" "^WhiteSur")"
-    COLORS="${COLORS%.colors}"
-    PLASMA="$(pick "$S/plasma/desktoptheme" "^WhiteSur[-_]?${VW}\$" "^WhiteSur\$" "^WhiteSur")"
-    AUR="$(pick "$S/aurorae/themes" "^WhiteSur[-_]?${VW}\$" "^WhiteSur" )"
-    ICONS="$(EXCLUDE_RE='cursors|hicolor|default' pick "$S/icons" "^WhiteSur[-_]?${VW}\$" "^WhiteSur\$" "^WhiteSur")"
-    CURSOR="$(pick "$S/icons" "^WhiteSur-cursors\$" "WhiteSur.*cursor" "cursor")"
-    GTK="$(pick "$S/themes" "^WhiteSur[-_]?${VW}\$" "^WhiteSur-${VW}" "^WhiteSur")"
-    KV="$(pick "$S/Kvantum" "^WhiteSur[-_]?${VW}\$" "^WhiteSur\$" "^WhiteSur")"
+    resolve_variant "$VW"
 
     log "Detected: colors=${COLORS:-none} plasma=${PLASMA:-none} window=${AUR:-none} icons=${ICONS:-none} cursor=${CURSOR:-none} gtk=${GTK:-none} kvantum=${KV:-none}"
     local what
@@ -294,8 +318,8 @@ step_config() {
         echo
         echo "[KDE]"
         echo "SingleClick=false"
-        echo "LookAndFeelPackage=org.tackintosh.desktop"
-        if [ -n "$KV" ] && [ "${KVANTUM_AVAILABLE:-1}" = 1 ]; then echo "widgetStyle=kvantum"; fi
+        echo "LookAndFeelPackage=$LNF_ID"
+        if [ -n "$KV" ] && [ "${KVANTUM_AVAILABLE:-1}" = 1 ]; then echo "widgetStyle=$KVSTYLE"; fi
         echo
         echo "[WM]"
         echo "activeFont=$FONT_BOLD"
@@ -362,21 +386,37 @@ step_config() {
     if [ -n "$CURSOR" ]; then printf '[Icon Theme]\nInherits=%s\n' "$CURSOR" > "$AIR/etc/skel/.icons/default/index.theme"; fi
 }
 
-# ---------------------------------------------------------------- panels, login screen, services
-step_desktop_and_services() {
-    log "Installing panel layout, login screen and services"
+# ---------------------------------------------------------------- global themes (light + dark)
+# make_preview <output.png> <light|dark>: a small picture for the Global Theme list.
+make_preview() {
+    local out="$1" vw="$2" bar="#ffffff" IMC
+    [ "$vw" = "dark" ] && bar="#2b2b2b"
+    if command -v magick >/dev/null 2>&1; then IMC=(magick); else IMC=(convert); fi
+    mkdir -p "$(dirname "$out")"
+    "${IMC[@]}" "$ASSETS/tackintosh.jpg" -resize '640x360^' -gravity center -extent 640x360 \
+        -fill "$bar" -draw "rectangle 0,0 639,15" \
+        -fill "$bar" -draw "roundrectangle 200,318 440,350 10,10" "$out" \
+        || warn "could not draw the preview picture for the $vw theme"
+}
 
-    # Our own Plasma "global theme" (carries the top bar + dock layout and the look defaults).
-    local L="$AIR/usr/share/plasma/look-and-feel/org.tackintosh.desktop"
+# make_lookandfeel <id> <name> <light|dark>
+# Writes one global theme package: its settings (colors, icons, Plasma style, window theme,
+# cursor, widget style) and the top bar + dock layout.
+make_lookandfeel() {
+    local id="$1" title="$2" vw="$3" opacity="translucent"
+    # The light theme uses solid white panels; the dark theme keeps them translucent.
+    [ "$vw" = "light" ] && opacity="opaque"
+    resolve_variant "$vw"
+    local L="$AIR/usr/share/plasma/look-and-feel/$id"
     mkdir -p "$L/contents/layouts"
-    cat > "$L/metadata.json" <<'EOF'
+    cat > "$L/metadata.json" <<EOF
 {
     "KPlugin": {
         "Authors": [{ "Name": "tackintosh" }],
-        "Description": "tackintosh desktop: top bar and centered dock",
-        "Id": "org.tackintosh.desktop",
+        "Description": "$title desktop: top bar and centered dock",
+        "Id": "$id",
         "License": "GPL-3.0+",
-        "Name": "tackintosh",
+        "Name": "$title",
         "Version": "1.0"
     },
     "KPackageStructure": "Plasma/LookAndFeel"
@@ -385,16 +425,49 @@ EOF
     {
         if [ -n "$COLORS" ]; then printf '[kdeglobals][General]\nColorScheme=%s\n' "$COLORS"; fi
         if [ -n "$ICONS" ];  then printf '[kdeglobals][Icons]\nTheme=%s\n' "$ICONS"; fi
-        if [ -n "$KV" ] && [ "${KVANTUM_AVAILABLE:-1}" = 1 ]; then printf '[kdeglobals][KDE]\nwidgetStyle=kvantum\n'; fi
+        if [ -n "$KV" ] && [ "${KVANTUM_AVAILABLE:-1}" = 1 ]; then printf '[kdeglobals][KDE]\nwidgetStyle=%s\n' "$KVSTYLE"; fi
         if [ -n "$PLASMA" ]; then printf '[plasmarc][Theme]\nname=%s\n' "$PLASMA"; fi
         if [ -n "$CURSOR" ]; then printf '[kcminputrc][Mouse]\ncursorTheme=%s\n' "$CURSOR"; fi
         if [ -n "$AUR" ]; then printf '[kwinrc][org.kde.kdecoration2]\nlibrary=org.kde.kwin.aurorae\ntheme=__aurorae__svg__%s\n' "$AUR"; fi
     } > "$L/contents/defaults"
     cp "$ASSETS/layout.js" "$L/contents/layouts/org.kde.plasma.desktop-layout.js"
-    # Belt and braces: also make it the default layout of the desktop shell itself.
+    sed -i -e "s|@LAUNCHER@|${LAUNCHER}|" -e "s|@PANEL_OPACITY@|${opacity}|g" \
+        "$L/contents/layouts/org.kde.plasma.desktop-layout.js"
+    make_preview "$L/contents/previews/preview.png" "$vw"
+    log "Global theme '$title' ($id): colors=${COLORS:-none} plasma=${PLASMA:-none} window=${AUR:-none} icons=${ICONS:-none} style=${KVSTYLE} panels=${opacity}"
+}
+
+# KDE's own global themes (Breeze, Breeze Dark, Breeze Twilight) come from Arch packages and
+# would show up in System Settings next to ours; picking one of them wipes out the WhiteSur
+# look. A theme is only listed if it ships a "defaults" or a "layouts" part, so we tell pacman
+# not to unpack those two parts of any stock theme. The rest of the Breeze package stays
+# (lock screen, Alt+Tab switcher, on-screen displays and so on still need it as a fallback).
+step_stock_themes() {
+    log "Hiding KDE's stock global themes"
+    local LF="usr/share/plasma/look-and-feel"
+    sed -i "/^\[options\]/a NoExtract = $LF/*/contents/defaults\nNoExtract = $LF/*/contents/layouts\nNoExtract = $LF/*/contents/layouts/*" \
+        "$PROFILE/pacman.conf"
+    grep -q 'NoExtract = usr/share/plasma/look-and-feel' "$PROFILE/pacman.conf" \
+        || warn "could not add the NoExtract rules to pacman.conf - the Breeze themes will show up in Settings"
+}
+
+# ---------------------------------------------------------------- panels, login screen, services
+step_desktop_and_services() {
+    log "Installing panel layout, login screen and services"
+
+    # System Settings > Appearance > Global Theme: only our own two themes are offered,
+    # "tackintosh" (light) and "tackintosh Dark". Everything else is removed or hidden.
+    local LFD="$AIR/usr/share/plasma/look-and-feel"
+    mkdir -p "$LFD"
+    find "$LFD" -mindepth 1 -maxdepth 1 ! -name 'org.tackintosh.*' -exec rm -rf {} + 2>/dev/null || true
+    make_lookandfeel org.tackintosh.desktop      "tackintosh"      light
+    make_lookandfeel org.tackintosh.desktop-dark "tackintosh Dark" dark
+
+    # Belt and braces: the shell's own default layout follows the variant this ISO boots with.
+    local BOOT_OPACITY="opaque"
+    [ "$VARIANT" = "dark" ] && BOOT_OPACITY="translucent"
     install -Dm644 "$ASSETS/layout.js" "$AIR/usr/share/plasma/shells/org.kde.plasma.desktop/contents/layout.js"
-    sed -i "s|@LAUNCHER@|${LAUNCHER}|" \
-        "$L/contents/layouts/org.kde.plasma.desktop-layout.js" \
+    sed -i -e "s|@LAUNCHER@|${LAUNCHER}|" -e "s|@PANEL_OPACITY@|${BOOT_OPACITY}|g" \
         "$AIR/usr/share/plasma/shells/org.kde.plasma.desktop/contents/layout.js"
 
     # Login screen
@@ -435,8 +508,10 @@ main() {
     SESSION_FILE="plasma.desktop"
     KVANTUM_AVAILABLE=1
     LAUNCHER="org.kde.plasma.kickoff"
+    LNF_ID="org.tackintosh.desktop"
     step_branding
     step_packages
+    step_stock_themes
     step_themes
     step_config
     step_desktop_and_services

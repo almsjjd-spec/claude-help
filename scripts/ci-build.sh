@@ -37,6 +37,24 @@ if ! mkarchiso -v -w /tmp/archiso-work -o "$OUT" "$PROFILE" 2>&1 | tee "$OUT/log
     exit 1
 fi
 
+# Report which global themes System Settings will list (a theme is listed when it has
+# a "defaults" or a "layouts" part). Only the two tackintosh themes should be listed.
+LF="/tmp/archiso-work/x86_64/airootfs/usr/share/plasma/look-and-feel"
+if [ -d "$LF" ]; then
+    log "Global themes inside the ISO:"
+    for d in "$LF"/*/; do
+        n="$(basename "$d")"
+        if [ -e "$d/contents/defaults" ] || [ -e "$d/contents/layouts" ]; then
+            case "$n" in
+                org.tackintosh.*) log "  listed in Settings: $n" ;;
+                *)                echo "[tackintosh] WARNING: stock theme still listed in Settings: $n" | tee -a "$REPORT" ;;
+            esac
+        else
+            log "  hidden: $n"
+        fi
+    done
+fi
+
 chmod -R a+rX "$OUT"
 log "Done:"
 ls -lh "$OUT"/*.iso | tee -a "$REPORT"
