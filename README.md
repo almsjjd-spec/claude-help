@@ -10,6 +10,7 @@ A Mac-style desktop on Arch Linux. It runs KDE Plasma with the WhiteSur theme, t
 
 - KDE Plasma 6 on Arch Linux, built from Arch's own official live-ISO profile
 - WhiteSur look: window theme, icons, cursors and colors
+- Two global themes in System Settings: **tackintosh** (light, solid white top bar and dock) and **tackintosh Dark**. Nothing else is listed there
 - Top bar with a logo menu, window menus, system tray and clock
 - Centered, floating dock
 - Window buttons on the left, with rounded corners
@@ -62,7 +63,8 @@ GitHub starts an Arch Linux container, takes Arch's official live-ISO template, 
 
 ### Customizing
 
-- **Light or dark:** in `scripts/prepare.sh`, change `VARIANT="light"` to `VARIANT="dark"`.
+- **Light or dark:** both themes are always in the ISO and can be switched in System Settings > Appearance > Global Theme. To change which one it starts with, set `VARIANT` in `scripts/prepare.sh` to `"light"` or `"dark"`.
+- **Translucent light bars:** in `scripts/prepare.sh`, inside `make_lookandfeel`, change `opacity="opaque"` for the light theme to `"translucent"`.
 - **Apps:** edit the package list (`PKGS`) in `scripts/prepare.sh`.
 - **Panels and dock:** edit `assets/layout.js`.
 
