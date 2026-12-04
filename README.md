@@ -17,7 +17,6 @@ A Mac-style desktop on Arch Linux. It runs KDE Plasma with the WhiteSur theme, t
 - Inter as the system font, JetBrains Mono for code
 - Apps included: Dolphin (files), Konsole (terminal), Firefox, Geany (text editor), Gwenview (images), Spectacle (screenshots), Ark (archives) and fastfetch (system info)
 - Original logo and wallpaper made for this project
-- A graphical installer (Calamares) to put tackintosh on a disk. Works on old BIOS computers and newer UEFI ones
 
 ## Download
 
@@ -35,20 +34,11 @@ If it won't boot, turn **Secure Boot** off in the BIOS settings and try again.
 
 ### In VirtualBox
 
+- For [VirtualBox](https://www.virtualbox.org/wiki/Downloads)
 - Set Type to **Linux** and Version to **Arch Linux (64-bit)**
 - Give it 4 GB of RAM, 2 or more CPUs, and no virtual hard disk
 - Leave **Enable EFI** off for **BIOS** systems
 - Virtualization (VT-x or AMD-V) must be switched on in your PC's BIOS, otherwise only 32-bit systems are offered
-
-## Install it on a disk
-
-Boot the ISO as before, then double-click **Install tackintosh** on the desktop (or open it from the app grid). The installer asks for your language, keyboard, where to install, and a name and password. Your first user can use `sudo`; the root account is locked.
-
-> **The installer can erase a disk.** Choose carefully on the "Where to install" step, and unplug drives you want to keep safe. Try it in VirtualBox first if you can.
-
-- **Dual boot:** if the disk already has Windows, choose "Install alongside". The boot menu (GRUB) lists both systems.
-- **If the installer window does not open:** start Konsole and run `tackintosh-installer`. The log is in `/tmp/tackintosh-installer.log`.
-- **After the first start:** a small background job sets up the package keys and picks fast download servers. It needs internet and runs once.
 
 ## Build it yourself
 
